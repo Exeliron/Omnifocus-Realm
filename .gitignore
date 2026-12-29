@@ -1,0 +1,14 @@
+# Dependencies & builds
+node_modules/
+dist/
+src-tauri/target/
+
+# Local user data & logs (kept private, never committed)
+data/
+*.log
+
+# OS & Editor files
+.DS_Store
+.env
+.env.local
+.vscode/

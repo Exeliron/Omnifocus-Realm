@@ -1,0 +1,26 @@
+/*{
+  "type": "action",
+  "targets": ["omnifocus"],
+  "author": "Life Realm Atlas",
+  "identifier": "com.liferealmatlas.open-map",
+  "version": "1.0",
+  "description": "Open your GTD Tolkien Life Realm Atlas in the browser from inside OmniFocus.",
+  "label": "Open Life Realm Atlas",
+  "shortLabel": "Life Map",
+  "paletteLabel": "Open Life Realm Atlas",
+  "image": "map.fill"
+}*/
+(() => {
+  const action = new PlugIn.Action(function () {
+    const url = URL.fromString("liferealmatlas://open");
+    if (url) {
+      url.open();
+    }
+  });
+
+  action.validate = function () {
+    return true;
+  };
+
+  return action;
+})();

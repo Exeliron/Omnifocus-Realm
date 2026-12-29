@@ -1,0 +1,55 @@
+/*{
+  "type": "action",
+  "targets": ["omnifocus"],
+  "author": "Life Realm Atlas",
+  "identifier": "com.liferealmatlas.sync-forecast-tag",
+  "version": "1.0",
+  "description": "Applies OmniFocus 4's native Forecast Tag to tasks whose defer date has arrived today or earlier, and removes it if deferred back to the future.",
+  "label": "Sync Deferred to Forecast Tag",
+  "shortLabel": "Sync Forecast",
+  "paletteLabel": "Sync Deferred to Forecast Tag",
+  "image": "sun.max.fill"
+}*/
+(() => {
+  const action = new PlugIn.Action(function () {
+    const forecastTag = Tag.forecastTag;
+    if (!forecastTag) {
+      new Alert(
+        "Forecast Tag Not Set",
+        "Choose a Forecast Tag in OmniFocus Forecast View Options first (e.g. Today)."
+      ).show();
+      return;
+    }
+
+    const now = new Date();
+    let added = 0;
+    let removed = 0;
+
+    flattenedTasks.forEach((task) => {
+      if (task.completed || task.dropped) return;
+      const defer = task.deferDate;
+      if (!defer) return;
+
+      if (defer <= now) {
+        if (!task.hasTag(forecastTag)) {
+          task.addTag(forecastTag);
+          added += 1;
+        }
+      } else if (task.hasTag(forecastTag)) {
+        task.removeTag(forecastTag);
+        removed += 1;
+      }
+    });
+
+    new Alert(
+      "Forecast Tag Synced",
+      `Added Forecast Tag to ${added} newly available task(s), removed from ${removed} future-deferred task(s).`
+    ).show();
+  });
+
+  action.validate = function () {
+    return true;
+  };
+
+  return action;
+})();

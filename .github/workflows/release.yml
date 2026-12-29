@@ -1,0 +1,62 @@
+name: Release macOS DMG
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build & publish macOS DMG
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Life Realm Atlas v__VERSION__'
+          releaseBody: |
+            ### macOS Installation
+            1. Download the `.dmg` for your Mac (`aarch64` for Apple Silicon M1–M4, `x64` for Intel).
+            2. Drag **Life Realm Atlas** into your **Applications** folder.
+            3. Because this community build is unsigned, macOS Gatekeeper may ask you to confirm on first launch. Run:
+               ```bash
+               xattr -cr "/Applications/Life Realm Atlas.app"
+               ```
+               Or open **System Settings → Privacy & Security → Open Anyway**.
+            4. Launch **Life Realm Atlas** with **OmniFocus 4 Pro** open and follow the 2-step Setup Wizard!
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
