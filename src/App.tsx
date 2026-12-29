@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   Compass,
+  Download,
   Moon,
   Search,
   Settings,
@@ -47,6 +48,7 @@ import {
   parseSmartCapture,
 } from './lib/gtd';
 import { playCompletePop, playReviewChime, playUndoTick } from './lib/sound';
+import { useAppUpdater } from './lib/updater';
 
 export default function App() {
   const [state, setState] = useState<RealmState | null>(null);
@@ -72,6 +74,7 @@ export default function App() {
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const updater = useAppUpdater();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [morningOpen, setMorningOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
@@ -511,6 +514,26 @@ export default function App() {
               {clarity.isClear ? 'Mind Like Water' : `Clarity ${clarity.score}/${clarity.total}`}
             </span>
           </button>
+
+          {!updater.dismissed &&
+            (updater.status === 'available' ||
+              updater.status === 'downloading' ||
+              updater.status === 'installing') && (
+              <button
+                className="btn-wax"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                disabled={updater.status === 'downloading' || updater.status === 'installing'}
+                onClick={() => void updater.installAndRestart()}
+                title="Download update in-place and restart Life Realm Atlas"
+              >
+                <Download size={13} />
+                {updater.status === 'downloading'
+                  ? `Updating ${updater.progressPct ?? 0}%…`
+                  : updater.status === 'installing'
+                    ? 'Restarting…'
+                    : `Update v${updater.availableVersion}`}
+              </button>
+            )}
         </div>
 
         <div className="hud-actions">
@@ -1185,6 +1208,7 @@ export default function App() {
             showToast('Checked OmniFocus status');
           }}
           onOpenWizard={() => setWizardOpen(true)}
+          updater={updater}
         />
       )}
 

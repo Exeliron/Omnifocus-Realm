@@ -40,13 +40,16 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build & publish macOS DMG
+      - name: Build & publish macOS DMG + Auto-Updater Artifacts
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           tagName: v__VERSION__
           releaseName: 'Life Realm Atlas v__VERSION__'
+          includeUpdaterJson: true
           releaseBody: |
             ### macOS Installation
             1. Download the `.dmg` for your Mac (`aarch64` for Apple Silicon M1–M4, `x64` for Intel).

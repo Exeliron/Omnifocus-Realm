@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  Download,
   Link2,
   Plus,
   RefreshCw,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { RealmSettings, RealmState } from '../../shared/types';
+import type { AppUpdaterController } from '../lib/updater';
 import { computeBalanceRose, formatShortDate } from '../lib/gtd';
 import { getRegionPalette } from '../lib/colors';
 
@@ -153,6 +155,7 @@ interface SettingsModalProps {
   onResetDemo: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onOpenWizard?: () => void;
+  updater?: AppUpdaterController;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -166,6 +169,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onResetDemo,
   onRefresh,
   onOpenWizard,
+  updater,
 }) => {
   const [staleDays, setStaleDays] = useState(state.settings.staleDays);
   const [fogDays, setFogDays] = useState(state.settings.fogDays);
@@ -340,6 +344,77 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Smart In-App Auto-Updater */}
+          {updater && (
+            <div className="quest-card" style={{ padding: 15 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div className="font-display" style={{ fontSize: 14.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Download size={15} color="#2563eb" /> Smart App Updater
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#5c4632', marginTop: 3 }}>
+                    {updater.status === 'checking' && 'Checking GitHub Releases for updates…'}
+                    {updater.status === 'up-to-date' && 'You are on the latest version.'}
+                    {updater.status === 'idle' && 'Checks automatically on launch — installs in-place with 1 click.'}
+                    {updater.status === 'available' && (
+                      <span>
+                        <strong>v{updater.availableVersion}</strong> is ready to install!
+                      </span>
+                    )}
+                    {updater.status === 'downloading' && `Downloading update (${updater.progressPct ?? 0}%)…`}
+                    {updater.status === 'installing' && 'Installing update & restarting…'}
+                    {updater.status === 'error' && (
+                      <span style={{ color: '#8f2424' }}>{updater.error || 'Update check failed'}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {updater.status === 'available' ? (
+                    <button
+                      className="btn-wax"
+                      onClick={() => void updater.installAndRestart()}
+                    >
+                      <Download size={14} /> Update &amp; Restart
+                    </button>
+                  ) : (
+                    <button
+                      className="btn-parchment"
+                      disabled={
+                        updater.status === 'checking' ||
+                        updater.status === 'downloading' ||
+                        updater.status === 'installing'
+                      }
+                      onClick={() => void updater.checkForUpdates(true)}
+                    >
+                      <RefreshCw size={14} /> Check for Updates
+                    </button>
+                  )}
+                </div>
+              </div>
+              {updater.status === 'downloading' && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    height: 6,
+                    borderRadius: 99,
+                    background: '#e5dccb',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${updater.progressPct ?? 0}%`,
+                      height: '100%',
+                      background: '#2563eb',
+                      transition: 'width 150ms ease',
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Map Artwork Style Toggle */}
           <div className="quest-card" style={{ padding: 15, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
