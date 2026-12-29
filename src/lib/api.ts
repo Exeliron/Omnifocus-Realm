@@ -38,6 +38,14 @@ export const api = {
     targetIndex: number;
   }) => invoke<RealmState>('reorder_quest', { input }),
 
+  chainQuestAfter: (questId: string, afterQuestId: string) =>
+    invoke<{
+      state: RealmState;
+      projectName: string;
+      createdProject: boolean;
+      switchedToSequential: boolean;
+    }>('chain_quest_after', { questId, afterQuestId }),
+
   unstickQuest: (
     questId: string,
     input: { steps: string[]; newProjectName?: string; outcome?: string },

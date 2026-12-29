@@ -1167,6 +1167,116 @@ impl OmniFocusBridge {
         Ok(())
     }
 
+    pub async fn chain_task_after(
+        &self,
+        quest_id: &str,
+        after_quest_id: &str,
+    ) -> Result<(String, bool, bool), String> {
+        if quest_id == after_quest_id {
+            return Err("Cannot chain a task after itself".into());
+        }
+        let _guard = self.write_lock.lock().await;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Res {
+            project_name: String,
+            created_project: bool,
+            switched_to_sequential: bool,
+            folder_id: Option<String>,
+            project_shell: Option<RawProject>,
+            after_task: RawTask,
+            moved_task: RawTask,
+        }
+        let body = format!(
+            r#"
+            {}
+            const task = Task.byIdentifier(input.questId);
+            const afterTask = Task.byIdentifier(input.afterQuestId);
+            if (!task || !afterTask) throw new Error("Task not found in OmniFocus");
+
+            const cp = afterTask.containingProject;
+            const isSal = !cp || Boolean(cp.containsSingletonActions) || (cp.name || "").toLowerCase() === "single actions";
+            let targetProj = null;
+            let createdProject = false;
+            let switchedToSequential = false;
+
+            if (isSal) {{
+              let folder = cp ? cp.parentFolder : null;
+              while (folder && folder.parent) folder = folder.parent;
+              if (!folder) folder = folders.find(f => f.status === Folder.Status.Active) || folders[0];
+              if (!folder) throw new Error("No OmniFocus folder available for new sequential project");
+              targetProj = new Project(afterTask.name || "Sequential Chain", folder.ending);
+              targetProj.sequential = true;
+              moveTasks([afterTask, task], targetProj.ending);
+              createdProject = true;
+            }} else {{
+              targetProj = cp;
+              if (!targetProj.sequential) {{
+                targetProj.sequential = true;
+                switchedToSequential = true;
+              }}
+              moveTasks([task], afterTask.after);
+            }}
+
+            let topFolder = targetProj.parentFolder;
+            while (topFolder && topFolder.parent) topFolder = topFolder.parent;
+            const folderId = topFolder ? topFolder.id.primaryKey : null;
+            const shell = folderId ? mapProjectShell(targetProj, folderId) : null;
+            const afterIdx = targetProj.tasks.findIndex(t => t.id.primaryKey === afterTask.id.primaryKey);
+            const movedIdx = targetProj.tasks.findIndex(t => t.id.primaryKey === task.id.primaryKey);
+
+            return JSON.stringify({{
+              projectName: targetProj.name || "Untitled Project",
+              createdProject,
+              switchedToSequential,
+              folderId,
+              projectShell: shell,
+              afterTask: mapTask(afterTask, targetProj.id.primaryKey, folderId, Math.max(0, afterIdx)),
+              movedTask: mapTask(task, targetProj.id.primaryKey, folderId, Math.max(0, movedIdx)),
+            }});
+            "#,
+            OMNI_CORE_HELPERS
+        );
+
+        let res: Res = run_omni_auto(
+            &body,
+            json!({ "questId": quest_id, "afterQuestId": after_quest_id }),
+        )
+        .await?;
+
+        let project_name = res.project_name.clone();
+        let created_project = res.created_project;
+        let switched_to_sequential = res.switched_to_sequential;
+
+        self.patch_cached_realm(|raw| {
+            Self::remove_task_from_raw(raw, quest_id);
+            if created_project {
+                Self::remove_task_from_raw(raw, after_quest_id);
+            }
+            if let (Some(fid), Some(shell)) = (res.folder_id, res.project_shell) {
+                if let Some(proj) = Self::upsert_project_in_raw(raw, &fid, shell) {
+                    if created_project {
+                        proj.tasks.push(res.after_task);
+                        proj.tasks.push(res.moved_task);
+                    } else {
+                        let insert_pos = proj
+                            .tasks
+                            .iter()
+                            .position(|t| t.id == after_quest_id)
+                            .map(|p| p + 1)
+                            .unwrap_or(proj.tasks.len());
+                        proj.tasks.insert(insert_pos, res.moved_task);
+                    }
+                    for (i, t) in proj.tasks.iter_mut().enumerate() {
+                        t.order = i as i64;
+                    }
+                }
+            }
+        });
+
+        Ok((project_name, created_project, switched_to_sequential))
+    }
+
     pub async fn unstick_task(
         &self,
         quest_id: &str,

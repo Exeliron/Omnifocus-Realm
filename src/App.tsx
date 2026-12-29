@@ -753,6 +753,18 @@ export default function App() {
               showToast('Reordered task', !isLiveOmniFocus);
             }, 'Failed to reorder task');
           }}
+          onChainQuestAfter={async (questId, afterQuestId) => {
+            await runMutation(async () => {
+              const res = await api.chainQuestAfter(questId, afterQuestId);
+              setState(res.state);
+              const msg = res.createdProject
+                ? `Created sequential chain "${res.projectName}"`
+                : res.switchedToSequential
+                  ? `Switched "${res.projectName}" to Sequential & chained action`
+                  : `Chained sequentially inside "${res.projectName}"`;
+              showToast(msg, !isLiveOmniFocus);
+            }, 'Failed to chain action sequentially');
+          }}
           onOpenUnstick={(q) => setUnstickQuest(q)}
           onDeleteRegion={async (regionId) => {
             await runMutation(async () => {

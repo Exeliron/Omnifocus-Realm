@@ -81,6 +81,7 @@ interface RegionWorkspaceModalProps {
     targetLandmarkId: string | null;
     targetIndex: number;
   }) => Promise<void>;
+  onChainQuestAfter: (questId: string, afterQuestId: string) => Promise<void>;
   onOpenUnstick: (quest: Quest) => void;
   onDeleteRegion?: (regionId: string) => Promise<void>;
 }
@@ -104,6 +105,7 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
   onDeferQuest,
   onUpdateQuest,
   onReorderQuest,
+  onChainQuestAfter,
   onOpenUnstick,
   onDeleteRegion,
 }) => {
@@ -146,6 +148,7 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
   // Drag-and-drop state
   const [dragQuestId, setDragQuestId] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [dragOverMode, setDragOverMode] = useState<'before' | 'chain'>('before');
 
   // Things-3 tactile checkmark micro-animation & keyboard focus navigation
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
@@ -291,11 +294,18 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
   const handleDropOnRow = async (
     targetLandmarkId: string | null,
     targetIndex: number,
+    targetQuestId?: string,
   ) => {
     if (!dragQuestId) return;
     const id = dragQuestId;
+    const mode = dragOverMode;
     setDragQuestId(null);
     setDragOverKey(null);
+    setDragOverMode('before');
+    if (mode === 'chain' && targetQuestId && targetQuestId !== id) {
+      await onChainQuestAfter(id, targetQuestId);
+      return;
+    }
     await onReorderQuest({
       questId: id,
       targetRegionId: region.id,
@@ -349,6 +359,9 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
       return l === 'quick win' || l === 'deep focus' || l === 'low energy';
     });
 
+    const isDragBefore = dragOverKey === dropKey && dragOverMode === 'before';
+    const isDragChain = dragOverKey === dropKey && dragOverMode === 'chain';
+
     return (
       <div
         key={q.id}
@@ -357,18 +370,25 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
         onDragEnd={() => {
           setDragQuestId(null);
           setDragOverKey(null);
+          setDragOverMode('before');
         }}
         onDragOver={(e) => {
-          if (!dragQuestId || dragQuestId === q.id) return;
+          if (!dragQuestId || dragQuestId === q.id || q.status !== 'active') return;
           e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const offsetY = e.clientY - rect.top;
           setDragOverKey(dropKey);
+          setDragOverMode(offsetY < rect.height * 0.32 ? 'before' : 'chain');
         }}
         onDrop={(e) => {
           e.preventDefault();
-          handleDropOnRow(containerLandmarkId, idx);
+          handleDropOnRow(containerLandmarkId, idx, q.id);
         }}
         style={{
-          borderTop: dragOverKey === dropKey ? `2px solid ${palette.tint}` : undefined,
+          borderTop: isDragBefore ? `2px solid ${palette.tint}` : undefined,
+          borderRadius: isDragChain ? 8 : undefined,
+          outline: isDragChain ? `1.5px dashed ${palette.tint}` : undefined,
+          background: isDragChain ? 'rgba(217, 119, 6, 0.08)' : undefined,
         }}
       >
         <div
@@ -384,7 +404,7 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
             <span
               className="of-row-actions"
               style={{ cursor: 'grab', marginLeft: -4, marginRight: -4, color: '#a59b8c' }}
-              title="Drag to reorder or move between projects"
+              title="Drag top edge to reorder, or drop onto a task to chain sequentially"
             >
               <GripVertical size={13} />
             </span>
@@ -412,6 +432,11 @@ export const RegionWorkspaceModal: React.FC<RegionWorkspaceModalProps> = ({
               <span className="of-row-title" dir="auto">
                 {q.title}
               </span>
+              {isDragChain && (
+                <span className="tag-badge next" style={{ fontSize: 11 }}>
+                  ↳ Chain sequentially after this
+                </span>
+              )}
               {q.estimatedMinutes && (
                 <span className="of-meta-inline">{q.estimatedMinutes}m</span>
               )}

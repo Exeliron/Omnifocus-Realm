@@ -827,6 +827,115 @@ impl LocalRealmStore {
         Ok(res)
     }
 
+    pub fn chain_quest_after(
+        &mut self,
+        quest_id: &str,
+        after_quest_id: &str,
+    ) -> Result<(String, bool, bool), String> {
+        if quest_id == after_quest_id {
+            return Err("Cannot chain a task after itself".into());
+        }
+        let drag_title = self
+            .state
+            .quests
+            .iter()
+            .find(|q| q.id == quest_id)
+            .map(|q| q.title.clone())
+            .ok_or_else(|| "Dragged quest not found".to_string())?;
+        let after_q = self
+            .state
+            .quests
+            .iter()
+            .find(|q| q.id == after_quest_id)
+            .cloned()
+            .ok_or_else(|| "Target quest not found".to_string())?;
+
+        self.push_undo(format!("Chain \"{}\" after \"{}\"", drag_title, after_q.title));
+        let now = Utc::now().to_rfc3339();
+
+        let (target_lm_id, target_region_id, project_name, created_project, switched_to_sequential) =
+            if let Some(lm_id) = after_q.landmark_id.clone() {
+                let lm = self
+                    .state
+                    .landmarks
+                    .iter_mut()
+                    .find(|l| l.id == lm_id)
+                    .ok_or_else(|| "Target project not found".to_string())?;
+                let switched = lm.kind != "sequential";
+                lm.kind = "sequential".into();
+                lm.updated_at = now.clone();
+                (
+                    lm.id.clone(),
+                    lm.region_id.clone(),
+                    lm.name.clone(),
+                    false,
+                    switched,
+                )
+            } else {
+                let rid = after_q
+                    .region_id
+                    .clone()
+                    .or_else(|| self.state.regions.first().map(|r| r.id.clone()))
+                    .ok_or_else(|| "No region available for new sequential project".to_string())?;
+                let lm = self.create_landmark(CreateLandmarkInput {
+                    region_id: rid.clone(),
+                    name: after_q.title.clone(),
+                    outcome: None,
+                    note: None,
+                    icon: None,
+                    kind: Some("sequential".into()),
+                    status: Some("active".into()),
+                    source_quest_id: None,
+                })?;
+                if let Some(aq) = self.state.quests.iter_mut().find(|q| q.id == after_quest_id) {
+                    aq.landmark_id = Some(lm.id.clone());
+                    aq.region_id = Some(rid.clone());
+                    aq.someday = false;
+                    aq.order = 0;
+                    aq.updated_at = now.clone();
+                }
+                (lm.id, rid, lm.name, true, false)
+            };
+
+        if let Some(dq) = self.state.quests.iter_mut().find(|q| q.id == quest_id) {
+            dq.landmark_id = Some(target_lm_id.clone());
+            dq.region_id = Some(target_region_id.clone());
+            dq.someday = false;
+            dq.updated_at = now;
+        }
+
+        // Place dragged quest immediately after after_quest_id in the project's active order
+        let mut sibling_ids: Vec<(String, i64)> = self
+            .state
+            .quests
+            .iter()
+            .filter(|q| {
+                q.id != quest_id
+                    && q.status == "active"
+                    && q.landmark_id.as_deref() == Some(target_lm_id.as_str())
+            })
+            .map(|q| (q.id.clone(), q.order))
+            .collect();
+        sibling_ids.sort_by_key(|(_, ord)| *ord);
+
+        let mut ordered: Vec<String> = sibling_ids.into_iter().map(|(id, _)| id).collect();
+        let insert_pos = ordered
+            .iter()
+            .position(|id| id == after_quest_id)
+            .map(|p| p + 1)
+            .unwrap_or(ordered.len());
+        ordered.insert(insert_pos, quest_id.to_string());
+
+        for (idx, id) in ordered.iter().enumerate() {
+            if let Some(q) = self.state.quests.iter_mut().find(|q| &q.id == id) {
+                q.order = idx as i64;
+            }
+        }
+
+        self.save();
+        Ok((project_name, created_project, switched_to_sequential))
+    }
+
     pub fn unstick_quest(
         &mut self,
         quest_id: &str,
@@ -1138,5 +1247,59 @@ mod tests {
         let state = store.get_state();
         let moved = state.quests.iter().find(|x| x.id == q.id).unwrap();
         assert!(moved.region_id.is_none());
+    }
+
+    #[test]
+    fn chain_quest_after_promotes_single_actions_to_sequential_project() {
+        let mut store = temp_store();
+        let a = store
+            .add_quest(AddQuestInput {
+                landmark_id: None,
+                region_id: Some("reg-home".into()),
+                title: "Step A".into(),
+                note: None,
+                flagged: None,
+                waiting: None,
+                waiting_for: None,
+                due_date: None,
+                estimated_minutes: None,
+                energy: None,
+                tags: None,
+            })
+            .unwrap();
+        let b = store
+            .add_quest(AddQuestInput {
+                landmark_id: None,
+                region_id: Some("reg-home".into()),
+                title: "Step B".into(),
+                note: None,
+                flagged: None,
+                waiting: None,
+                waiting_for: None,
+                due_date: None,
+                estimated_minutes: None,
+                energy: None,
+                tags: None,
+            })
+            .unwrap();
+
+        let (proj_name, created, switched) = store.chain_quest_after(&b.id, &a.id).unwrap();
+        assert_eq!(proj_name, "Step A");
+        assert!(created);
+        assert!(!switched);
+
+        let state = store.get_state();
+        let a_after = state.quests.iter().find(|q| q.id == a.id).unwrap();
+        let b_after = state.quests.iter().find(|q| q.id == b.id).unwrap();
+        assert!(a_after.landmark_id.is_some());
+        assert_eq!(a_after.landmark_id, b_after.landmark_id);
+        assert_eq!(a_after.order, 0);
+        assert_eq!(b_after.order, 1);
+        let lm = state
+            .landmarks
+            .iter()
+            .find(|l| Some(&l.id) == a_after.landmark_id.as_ref())
+            .unwrap();
+        assert_eq!(lm.kind, "sequential");
     }
 }

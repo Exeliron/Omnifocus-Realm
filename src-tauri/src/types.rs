@@ -377,6 +377,15 @@ pub struct ReorderQuestInput {
     pub target_index: usize,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainQuestResponse {
+    pub state: RealmState,
+    pub project_name: String,
+    pub created_project: bool,
+    pub switched_to_sequential: bool,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnstickQuestInput {

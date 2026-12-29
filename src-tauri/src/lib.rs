@@ -38,6 +38,7 @@ pub fn run() {
             commands::complete_shutdown,
             commands::reopen_day,
             commands::reorder_quest,
+            commands::chain_quest_after,
             commands::unstick_quest,
             commands::move_traveler,
             commands::capture_inbox,

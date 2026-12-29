@@ -5,7 +5,7 @@ use tauri::State;
 use crate::omnifocus::OmniFocusBridge;
 use crate::store::LocalRealmStore;
 use crate::types::{
-    AddQuestInput, AddRegionResponse, CompleteQuestMeta, CompleteQuestResponse,
+    AddQuestInput, AddRegionResponse, ChainQuestResponse, CompleteQuestMeta, CompleteQuestResponse,
     CreateLandmarkInput, DropQuestMeta, InitializeOmniFocusResponse, InitializeOmniFocusResult,
     LandmarkLayoutMeta, OmniFocusStatus, RealmState, RegionCoordMeta, ReorderQuestInput,
     SettingsPatch, UndoResponse, UnstickQuestInput, UpdateLandmarkPatch, UpdateQuestPatch,
@@ -215,6 +215,33 @@ pub async fn reorder_quest(
         state.store.lock().unwrap().reorder_quest(input)?;
     }
     Ok(state.build_realm_state(None, false).await)
+}
+
+#[tauri::command]
+pub async fn chain_quest_after(
+    state: State<'_, AppState>,
+    quest_id: String,
+    after_quest_id: String,
+) -> Result<ChainQuestResponse, String> {
+    let (project_name, created_project, switched_to_sequential) = if state.is_live_omnifocus() {
+        state
+            .bridge
+            .chain_task_after(&quest_id, &after_quest_id)
+            .await?
+    } else {
+        state
+            .store
+            .lock()
+            .unwrap()
+            .chain_quest_after(&quest_id, &after_quest_id)?
+    };
+    let next_state = state.build_realm_state(None, false).await;
+    Ok(ChainQuestResponse {
+        state: next_state,
+        project_name,
+        created_project,
+        switched_to_sequential,
+    })
 }
 
 #[tauri::command]
